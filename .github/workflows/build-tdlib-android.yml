@@ -38,12 +38,13 @@ jobs:
 
       - name: Extract Vortexgram project
         run: |
+          git show HEAD:Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt > /tmp/TelegramController.kt
           unzip -o Vortexgram-0.3.0-TDLib-Starter.zip
           test -f Vortexgram/app/build.gradle.kts
           test -f Vortexgram/app/src/main/AndroidManifest.xml
           mkdir -p Vortexgram/app/src/main/java/com/vortexgram/app
           test -f Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt
-          cp Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt
+          cp /tmp/TelegramController.kt Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt
           cp patches/MainActivity.kt Vortexgram/app/src/main/java/com/vortexgram/app/MainActivity.kt
           echo "TelegramController.kt is present in the Android source set"
           mkdir -p Vortexgram/app/src/main/res/values Vortexgram/app/src/main/res/drawable Vortexgram/app/src/main/res/mipmap-anydpi-v26
