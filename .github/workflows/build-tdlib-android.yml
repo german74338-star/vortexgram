@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/build-tdlib-android.yml"
       - "Vortexgram-0.3.0-TDLib-Starter.zip"
+      - "patches/**"
 
 permissions:
   contents: read
@@ -37,6 +38,10 @@ jobs:
           test -f Vortexgram/app/src/main/AndroidManifest.xml
           mkdir -p Vortexgram/app/src/main/java/com/vortexgram/app
           cp patches/MainActivity.kt Vortexgram/app/src/main/java/com/vortexgram/app/MainActivity.kt
+          mkdir -p Vortexgram/app/src/main/res/values Vortexgram/app/src/main/res/drawable Vortexgram/app/src/main/res/mipmap-anydpi-v26
+          cp patches/icon/colors.xml Vortexgram/app/src/main/res/values/colors.xml
+          cp patches/icon/ic_launcher_foreground.xml Vortexgram/app/src/main/res/drawable/ic_launcher_foreground.xml
+          cp patches/icon/ic_launcher.xml Vortexgram/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           path = 'Vortexgram/app/src/main/AndroidManifest.xml'
