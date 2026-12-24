@@ -4,6 +4,13 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +56,10 @@ import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import android.graphics.BlurMaskFilter
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +88,8 @@ private fun VortexgramApp() {
     var apiId by remember { mutableStateOf("") }
     var apiHash by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
@@ -114,6 +127,7 @@ private fun VortexgramApp() {
                 modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                MotionBlurStrip(Modifier.fillMaxWidth().height(18.dp))
                 when (tab) {
                     VortexTab.Chats -> {
                         Text("Привет!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -201,9 +215,21 @@ private fun VortexgramApp() {
                                         OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text("Номер телефона") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
                                         Button(onClick = { TelegramController.submitPhone(input); input = "" }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить") }
                                     }
+                                    "email" -> {
+                                        OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text("Электронная почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                                        Button(onClick = { TelegramController.submitEmailAddress(input); input = "" }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить") }
+                                    }
                                     "code", "email_code" -> {
                                         OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text(if (telegramState.authorizationStep == "code") "Код из Telegram" else "Код из письма") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                                        Button(onClick = { TelegramController.submitCode(input); input = "" }, modifier = Modifier.fillMaxWidth()) { Text("Подтвердить") }
+                                        Button(onClick = {
+                                            if (telegramState.authorizationStep == "code") TelegramController.submitCode(input) else TelegramController.submitEmailCode(input)
+                                            input = ""
+                                        }, modifier = Modifier.fillMaxWidth()) { Text("Подтвердить") }
+                                    }
+                                    "registration" -> {
+                                        OutlinedTextField(value = firstName, onValueChange = { firstName = it }, label = { Text("Имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        OutlinedTextField(value = lastName, onValueChange = { lastName = it }, label = { Text("Фамилия (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        Button(onClick = { TelegramController.register(firstName, lastName) }, modifier = Modifier.fillMaxWidth()) { Text("Завершить регистрацию") }
                                     }
                                     "password" -> {
                                         OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text("Пароль двухэтапной проверки") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
@@ -224,6 +250,40 @@ private fun VortexgramApp() {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MotionBlurStrip(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "motion-blur")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "motion-blur-phase"
+    )
+    val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f).toArgb()
+    Canvas(modifier = modifier) {
+        drawIntoCanvas { canvas ->
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = tint
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                style = android.graphics.Paint.Style.STROKE
+                maskFilter = BlurMaskFilter(9f, BlurMaskFilter.Blur.NORMAL)
+            }
+            repeat(4) { index ->
+                val y = size.height * (0.18f + index * 0.22f)
+                val width = size.width * (0.12f + (index % 2) * 0.08f)
+                val x = ((phase + index * 0.29f) % 1.35f) * (size.width + width) - width
+                paint.strokeWidth = 2.5f + index * 0.35f
+                paint.alpha = 65 + index * 16
+                canvas.nativeCanvas.drawLine(x, y, x + width, y, paint)
             }
         }
     }
