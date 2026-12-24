@@ -9,6 +9,10 @@ on:
       - "Vortexgram-0.3.0-TDLib-Starter.zip"
       - "patches/**"
 
+concurrency:
+  group: vortexgram-android-build
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
