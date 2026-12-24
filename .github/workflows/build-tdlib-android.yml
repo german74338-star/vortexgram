@@ -36,6 +36,15 @@ jobs:
           test -f Vortexgram/app/build.gradle.kts
           test -f Vortexgram/app/src/main/AndroidManifest.xml
 
+      - name: Inspect starter app source
+        run: |
+          echo "=== MainActivity ==="
+          sed -n '1,260p' Vortexgram/app/src/main/java/com/vortexgram/app/MainActivity.kt
+          echo "=== Gradle ==="
+          cat Vortexgram/app/build.gradle.kts
+          echo "=== Manifest ==="
+          cat Vortexgram/app/src/main/AndroidManifest.xml
+
       - name: Build official TDLib for Android
         run: |
           git clone --depth 1 https://github.com/tdlib/td.git tdlib-source
