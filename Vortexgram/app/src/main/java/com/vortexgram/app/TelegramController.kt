@@ -145,6 +145,24 @@ object TelegramController {
         publish(currentState.copy(chats = updated))
     }
 
+    private fun loadChats() {
+        client?.send(TdApi.GetChats(TdApi.ChatListMain(), 100)) { result ->
+            if (result is TdApi.Error) publish(currentState.copy(error = result.message))
+        }
+    }
+
+    private fun upsertChat(chat: TdApi.Chat) {
+        val preview = ChatPreview(chat.id, chat.title, chat.unreadCount)
+        val updated = (currentState.chats.filterNot { it.id == chat.id } + preview)
+            .sortedBy { it.title.lowercase(Locale.getDefault()) }
+        publish(currentState.copy(chats = updated))
+    }
+
+    private fun updateChatTitle(chatId: Long, title: String) {
+        val updated = currentState.chats.map { if (it.id == chatId) it.copy(title = title) else it }
+        publish(currentState.copy(chats = updated))
+    }
+
     fun submitPhone(phone: String) {
         if (phone.isBlank()) return
         send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
