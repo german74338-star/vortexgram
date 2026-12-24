@@ -16,11 +16,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          echo "Using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -28,7 +29,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Extract project
-        run: unzip Vortexgram-0.3.0-TDLib-Starter.zip
+        run: unzip -o Vortexgram-0.3.0-TDLib-Starter.zip
 
       - name: Build APK
         run: gradle --no-daemon -p Vortexgram :app:assembleDebug
