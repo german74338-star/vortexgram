@@ -84,6 +84,11 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Add generated TDLib Java annotation dependency
+        run: |
+          grep -q 'androidx.annotation:annotation' Vortexgram/app/build.gradle.kts || \
+            sed -i '/dependencies {/a\\    implementation("androidx.annotation:annotation:1.9.1")' Vortexgram/app/build.gradle.kts
+
       - name: Build Vortexgram APK
         run: gradle --no-daemon -p Vortexgram :app:assembleDebug
 
