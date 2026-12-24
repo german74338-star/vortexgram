@@ -8,6 +8,7 @@ on:
       - ".github/workflows/build-tdlib-android.yml"
       - "Vortexgram-0.3.0-TDLib-Starter.zip"
       - "patches/**"
+      - "Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt"
 
 concurrency:
   group: vortexgram-android-build
@@ -42,6 +43,7 @@ jobs:
           test -f Vortexgram/app/src/main/AndroidManifest.xml
           mkdir -p Vortexgram/app/src/main/java/com/vortexgram/app
           test -f Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt
+          cp Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt Vortexgram/app/src/main/java/com/vortexgram/app/TelegramController.kt
           cp patches/MainActivity.kt Vortexgram/app/src/main/java/com/vortexgram/app/MainActivity.kt
           echo "TelegramController.kt is present in the Android source set"
           mkdir -p Vortexgram/app/src/main/res/values Vortexgram/app/src/main/res/drawable Vortexgram/app/src/main/res/mipmap-anydpi-v26
