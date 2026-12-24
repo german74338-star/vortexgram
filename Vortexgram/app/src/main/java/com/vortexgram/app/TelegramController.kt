@@ -16,13 +16,17 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 object TelegramController {
     data class ChatPreview(val id: Long, val title: String, val unreadCount: Int)
+    data class MessagePreview(val id: Long, val text: String, val outgoing: Boolean, val date: Int)
 
     data class UiState(
         val status: String = "Не подключено",
         val authorizationStep: String = "credentials",
         val isReady: Boolean = false,
         val error: String? = null,
-        val chats: List<ChatPreview> = emptyList()
+        val chats: List<ChatPreview> = emptyList(),
+        val selectedChatId: Long? = null,
+        val selectedChatTitle: String = "",
+        val messages: List<MessagePreview> = emptyList()
     )
 
     private val listeners = CopyOnWriteArrayList<(UiState) -> Unit>()
@@ -62,6 +66,8 @@ object TelegramController {
                     is TdApi.UpdateAuthorizationState -> handleAuthorizationState(update.authorizationState)
                     is TdApi.UpdateNewChat -> upsertChat(update.chat)
                     is TdApi.UpdateChatTitle -> updateChatTitle(update.chatId, update.title)
+                    is TdApi.UpdateNewMessage -> upsertMessage(update.message)
+                    is TdApi.UpdateChatLastMessage -> updateLastMessage(update.chatId)
                 }
             },
             { error ->
@@ -129,7 +135,79 @@ object TelegramController {
 
     private fun loadChats() {
         client?.send(TdApi.GetChats(TdApi.ChatListMain(), 100)) { result ->
+            when (result) {
+                is TdApi.Chats -> result.chatIds.forEach { chatId ->
+                    client?.send(TdApi.GetChat(chatId)) { chatResult ->
+                        if (chatResult is TdApi.Chat) upsertChat(chatResult)
+                    }
+                }
+                is TdApi.Error -> publish(currentState.copy(error = result.message))
+            }
+        }
+    }
+
+    fun openChat(chatId: Long) {
+        val chat = currentState.chats.firstOrNull { it.id == chatId }
+        publish(currentState.copy(
+            selectedChatId = chatId,
+            selectedChatTitle = chat?.title.orEmpty(),
+            messages = emptyList(),
+            error = null
+        ))
+        client?.send(TdApi.GetChatHistory(chatId, 0, 0, 50, false)) { result ->
+            when (result) {
+                is TdApi.Messages -> {
+                    val loaded = result.messages.mapNotNull { toPreview(it) }.reversed()
+                    if (currentState.selectedChatId == chatId) {
+                        publish(currentState.copy(messages = loaded))
+                    }
+                }
+                is TdApi.Error -> publish(currentState.copy(error = result.message))
+            }
+        }
+    }
+
+    fun closeChat() {
+        publish(currentState.copy(selectedChatId = null, selectedChatTitle = "", messages = emptyList()))
+    }
+
+    fun sendMessage(text: String) {
+        val chatId = currentState.selectedChatId ?: return
+        val body = text.trim()
+        if (body.isEmpty()) return
+        val content = TdApi.InputMessageText(
+            TdApi.FormattedText(body, emptyList()),
+            null,
+            true
+        )
+        client?.send(TdApi.SendMessage(chatId, 0, null, null, null, content)) { result ->
             if (result is TdApi.Error) publish(currentState.copy(error = result.message))
+        }
+    }
+
+    private fun toPreview(message: TdApi.Message): MessagePreview? {
+        val text = when (val content = message.content) {
+            is TdApi.MessageText -> content.text.text
+            is TdApi.MessagePhoto -> "📷 Фото"
+            is TdApi.MessageVideo -> "Видео"
+            is TdApi.MessageDocument -> "📎 Файл"
+            is TdApi.MessageSticker -> "Стикер"
+            else -> "Сообщение"
+        }
+        return MessagePreview(message.id, text, message.isOutgoing, message.date)
+    }
+
+    private fun upsertMessage(message: TdApi.Message) {
+        if (currentState.selectedChatId != message.chatId) return
+        val preview = toPreview(message) ?: return
+        val updated = (currentState.messages.filterNot { it.id == preview.id } + preview)
+            .sortedBy { it.date }
+        publish(currentState.copy(messages = updated))
+    }
+
+    private fun updateLastMessage(chatId: Long) {
+        client?.send(TdApi.GetChat(chatId)) { result ->
+            if (result is TdApi.Chat) upsertChat(result)
         }
     }
 
