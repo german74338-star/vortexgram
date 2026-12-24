@@ -1,0 +1,156 @@
+package com.vortexgram.app
+
+import android.content.Context
+import android.os.Build
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Owns one TDLib client instance and translates Telegram authorization updates
+ * into simple states that the Compose UI can display.
+ *
+ * API credentials are supplied locally by the user and are never hard-coded.
+ */
+object TelegramController {
+    data class UiState(
+        val status: String = "Не подключено",
+        val authorizationStep: String = "credentials",
+        val isReady: Boolean = false,
+        val error: String? = null
+    )
+
+    private val listeners = CopyOnWriteArrayList<(UiState) -> Unit>()
+    @Volatile private var currentState = UiState()
+    @Volatile private var client: Client? = null
+    @Volatile private var appContext: Context? = null
+    @Volatile private var configuredApiId: Int = 0
+    @Volatile private var configuredApiHash: String = ""
+
+    fun state(): UiState = currentState
+
+    fun observe(listener: (UiState) -> Unit): AutoCloseable {
+        listeners.add(listener)
+        listener(currentState)
+        return AutoCloseable { listeners.remove(listener) }
+    }
+
+    private fun publish(state: UiState) {
+        currentState = state
+        listeners.forEach { listener -> runCatching { listener(state) } }
+    }
+
+    fun start(context: Context, apiId: Int, apiHash: String) {
+        require(apiId > 0) { "Проверьте API ID" }
+        require(apiHash.isNotBlank()) { "Введите API Hash" }
+        if (client != null) return
+
+        appContext = context.applicationContext
+        configuredApiId = apiId
+        configuredApiHash = apiHash.trim()
+        publish(UiState("Запуск TDLib…", "initializing"))
+
+        runCatching { Client.execute(TdApi.SetLogVerbosityLevel(0)) }
+        client = Client.create(
+            { update ->
+                if (update is TdApi.UpdateAuthorizationState) {
+                    handleAuthorizationState(update.authorizationState)
+                }
+            },
+            { error ->
+                publish(currentState.copy(status = "Ошибка TDLib", error = error.message))
+            }
+        )
+    }
+
+    private fun handleAuthorizationState(auth: TdApi.AuthorizationState) {
+        when (auth) {
+            is TdApi.AuthorizationStateWaitTdlibParameters -> {
+                val context = appContext ?: return
+                val database = File(context.noBackupFilesDir, "tdlib")
+                val files = File(context.filesDir, "tdlib-files")
+                database.mkdirs()
+                files.mkdirs()
+
+                val parameters = TdApi.SetTdlibParameters()
+                parameters.useTestDc = false
+                parameters.databaseDirectory = database.absolutePath
+                parameters.filesDirectory = files.absolutePath
+                parameters.databaseEncryptionKey = ByteArray(0)
+                parameters.useFileDatabase = true
+                parameters.useChatInfoDatabase = true
+                parameters.useMessageDatabase = true
+                parameters.useSecretChats = false
+                parameters.apiId = configuredApiId
+                parameters.apiHash = configuredApiHash
+                parameters.systemLanguageCode = Locale.getDefault().toLanguageTag()
+                parameters.deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
+                parameters.systemVersion = Build.VERSION.RELEASE ?: "Android"
+                parameters.applicationVersion = "0.4.0"
+                client?.send(parameters) { result ->
+                    if (result is TdApi.Error) {
+                        publish(currentState.copy(status = "Не удалось настроить TDLib", error = result.message))
+                    }
+                }
+                publish(UiState("Подключаемся к Telegram…", "initializing"))
+            }
+            is TdApi.AuthorizationStateWaitPhoneNumber ->
+                publish(UiState("Введите номер телефона Telegram", "phone"))
+            is TdApi.AuthorizationStateWaitCode ->
+                publish(UiState("Введите код из Telegram", "code"))
+            is TdApi.AuthorizationStateWaitPassword ->
+                publish(UiState("Введите пароль двухэтапной проверки", "password"))
+            is TdApi.AuthorizationStateWaitRegistration ->
+                publish(UiState("Нужно завершить регистрацию Telegram", "registration"))
+            is TdApi.AuthorizationStateWaitEmailAddress ->
+                publish(UiState("Введите адрес электронной почты", "email"))
+            is TdApi.AuthorizationStateWaitEmailCode ->
+                publish(UiState("Введите код из письма", "email_code"))
+            is TdApi.AuthorizationStateReady ->
+                publish(UiState("Telegram подключён", "ready", true))
+            is TdApi.AuthorizationStateLoggingOut ->
+                publish(UiState("Выход из аккаунта…", "logging_out"))
+            is TdApi.AuthorizationStateClosing ->
+                publish(UiState("Закрытие соединения…", "closing"))
+            is TdApi.AuthorizationStateClosed ->
+                publish(UiState("Соединение закрыто", "closed"))
+            else -> publish(UiState("Ожидание авторизации Telegram…", "waiting"))
+        }
+    }
+
+    fun submitPhone(phone: String) {
+        if (phone.isBlank()) return
+        send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
+    }
+
+    fun submitCode(code: String) {
+        if (code.isBlank()) return
+        send(TdApi.CheckAuthenticationCode(code.trim()))
+    }
+
+    fun submitPassword(password: String) {
+        if (password.isBlank()) return
+        send(TdApi.CheckAuthenticationPassword(password))
+    }
+
+    private fun send(request: TdApi.Function<*>) {
+        val activeClient = client
+        if (activeClient == null) {
+            publish(currentState.copy(error = "Сначала настройте подключение"))
+            return
+        }
+        activeClient.send(request) { result ->
+            if (result is TdApi.Error) {
+                publish(currentState.copy(error = result.message))
+            }
+        }
+    }
+
+    fun close() {
+        client?.send(TdApi.Close()) { }
+        client = null
+        publish(UiState("Не подключено", "closed"))
+    }
+}
