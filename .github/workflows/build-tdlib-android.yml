@@ -1,0 +1,87 @@
+name: Build Vortexgram with official TDLib
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout Vortexgram
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git unzip zip php-cli perl gperf cmake ninja-build
+
+      - name: Extract Vortexgram project
+        run: |
+          unzip -o Vortexgram-0.3.0-TDLib-Starter.zip
+          test -f Vortexgram/app/build.gradle.kts
+          test -f Vortexgram/app/src/main/AndroidManifest.xml
+
+      - name: Build official TDLib for Android
+        run: |
+          git clone --depth 1 https://github.com/tdlib/td.git tdlib-source
+          cd tdlib-source/example/android
+          docker build --output "$GITHUB_WORKSPACE/tdlib-output" .
+          cd "$GITHUB_WORKSPACE"
+          TD_ZIP="$(find tdlib-output -type f -name 'tdlib.zip' -print -quit)"
+          if [ -z "$TD_ZIP" ]; then
+            echo "TDLib archive was not produced. Files:"
+            find tdlib-output -maxdepth 4 -type f -print
+            exit 1
+          fi
+          mkdir tdlib-unpacked
+          unzip -o "$TD_ZIP" -d tdlib-unpacked
+          JAVA_DIR="$(find tdlib-unpacked -type d -path '*/org/drinkless/tdlib' -print -quit)"
+          if [ -z "$JAVA_DIR" ]; then
+            echo "TDLib Java API was not found"
+            find tdlib-unpacked -maxdepth 5 -type f -print
+            exit 1
+          fi
+          mkdir -p Vortexgram/app/src/main/java/org/drinkless/tdlib
+          cp "$JAVA_DIR"/*.java Vortexgram/app/src/main/java/org/drinkless/tdlib/
+          mkdir -p Vortexgram/app/src/main/jniLibs
+          while IFS= read -r LIB; do
+            ABI="$(basename "$(dirname "$LIB")")"
+            mkdir -p "Vortexgram/app/src/main/jniLibs/$ABI"
+            cp "$LIB" "Vortexgram/app/src/main/jniLibs/$ABI/"
+          done < <(find tdlib-unpacked -type f -name 'libtdjni.so')
+          test -n "$(find Vortexgram/app/src/main/jniLibs -type f -name 'libtdjni.so' -print -quit)"
+          test -f Vortexgram/app/src/main/java/org/drinkless/tdlib/Client.java
+          echo "TDLib Java/JNI files packaged:"
+          find Vortexgram/app/src/main/java/org/drinkless/tdlib -maxdepth 1 -type f -printf '%f\n'
+          find Vortexgram/app/src/main/jniLibs -type f -print
+
+      - name: Install Android SDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Vortexgram APK
+        run: gradle --no-daemon -p Vortexgram :app:assembleDebug
+
+      - name: Upload Vortexgram APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vortexgram-TDLib-APK
+          path: Vortexgram/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
