@@ -2,6 +2,11 @@ name: Build Vortexgram with official TDLib
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-tdlib-android.yml"
+      - "Vortexgram-0.3.0-TDLib-Starter.zip"
 
 permissions:
   contents: read
@@ -35,9 +40,12 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/tdlib/td.git tdlib-source
           cd tdlib-source/example/android
-          docker build --output "$GITHUB_WORKSPACE/tdlib-output" .
+          DOCKER_BUILDKIT=1 docker build --output "$GITHUB_WORKSPACE/tdlib-output" .
           cd "$GITHUB_WORKSPACE"
           TD_ZIP="$(find tdlib-output -type f -name 'tdlib.zip' -print -quit)"
+          if [ -z "$TD_ZIP" ]; then
+            TD_ZIP="$(find tdlib-output -type f -name '*.zip' -print -quit)"
+          fi
           if [ -z "$TD_ZIP" ]; then
             echo "TDLib archive was not produced. Files:"
             find tdlib-output -maxdepth 4 -type f -print
