@@ -11,6 +11,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -88,6 +89,7 @@ private fun VortexgramApp() {
     var apiId by remember { mutableStateOf("") }
     var apiHash by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
+    var messageDraft by remember { mutableStateOf("") }
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
@@ -130,6 +132,39 @@ private fun VortexgramApp() {
                 MotionBlurStrip(Modifier.fillMaxWidth().height(18.dp))
                 when (tab) {
                     VortexTab.Chats -> {
+                        if (telegramState.selectedChatId != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                FilledTonalButton(onClick = { TelegramController.closeChat() }) { Text("← Назад") }
+                                Text(telegramState.selectedChatTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (telegramState.messages.isEmpty()) {
+                                Text("Сообщений пока нет или они загружаются.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                telegramState.messages.forEach { message ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
+                                        Surface(
+                                            color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            shape = MaterialTheme.shapes.large
+                                        ) {
+                                            Text(message.text, modifier = Modifier.padding(12.dp), color = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = messageDraft,
+                                onValueChange = { messageDraft = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Сообщение") }
+                            )
+                            Button(
+                                onClick = {
+                                    TelegramController.sendMessage(messageDraft)
+                                    messageDraft = ""
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Отправить") }
+                        } else {
                         Text("Привет!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("Всё важное — в одном месте.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         ElevatedCard(
@@ -164,7 +199,7 @@ private fun VortexgramApp() {
                             }
                         } else {
                             telegramState.chats.forEach { chat ->
-                                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                                ElevatedCard(modifier = Modifier.fillMaxWidth().clickable { TelegramController.openChat(chat.id) }) {
                                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.size(44.dp)) {
                                             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -183,6 +218,7 @@ private fun VortexgramApp() {
                                     }
                                 }
                             }
+                        }
                         }
                     }
                     VortexTab.Music -> {
