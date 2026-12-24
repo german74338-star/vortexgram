@@ -130,6 +130,21 @@ object TelegramController {
         send(TdApi.CheckAuthenticationCode(code.trim()))
     }
 
+    fun submitEmailAddress(email: String) {
+        if (email.isBlank()) return
+        send(TdApi.SetAuthenticationEmailAddress(email.trim()))
+    }
+
+    fun submitEmailCode(code: String) {
+        if (code.isBlank()) return
+        send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim())))
+    }
+
+    fun register(firstName: String, lastName: String) {
+        if (firstName.isBlank()) return
+        send(TdApi.RegisterUser(firstName.trim(), lastName.trim(), false))
+    }
+
     fun submitPassword(password: String) {
         if (password.isBlank()) return
         send(TdApi.CheckAuthenticationPassword(password))
