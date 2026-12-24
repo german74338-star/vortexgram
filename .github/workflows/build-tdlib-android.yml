@@ -35,6 +35,19 @@ jobs:
           unzip -o Vortexgram-0.3.0-TDLib-Starter.zip
           test -f Vortexgram/app/build.gradle.kts
           test -f Vortexgram/app/src/main/AndroidManifest.xml
+          mkdir -p Vortexgram/app/src/main/java/com/vortexgram/app
+          cp patches/MainActivity.kt Vortexgram/app/src/main/java/com/vortexgram/app/MainActivity.kt
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          path = 'Vortexgram/app/src/main/AndroidManifest.xml'
+          tree = ET.parse(path)
+          app = tree.getroot().find('application')
+          ns = '{http://schemas.android.com/apk/res/android}'
+          app.set(ns + 'icon', '@mipmap/ic_launcher')
+          app.set(ns + 'roundIcon', '@mipmap/ic_launcher')
+          app.set(ns + 'label', 'Vortexgram')
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          PY
 
       - name: Inspect starter app source
         run: |
