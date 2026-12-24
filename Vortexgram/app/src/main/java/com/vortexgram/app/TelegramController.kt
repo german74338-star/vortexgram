@@ -15,11 +15,14 @@ import java.util.concurrent.CopyOnWriteArrayList
  * API credentials are supplied locally by the user and are never hard-coded.
  */
 object TelegramController {
+    data class ChatPreview(val id: Long, val title: String, val unreadCount: Int)
+
     data class UiState(
         val status: String = "Не подключено",
         val authorizationStep: String = "credentials",
         val isReady: Boolean = false,
-        val error: String? = null
+        val error: String? = null,
+        val chats: List<ChatPreview> = emptyList()
     )
 
     private val listeners = CopyOnWriteArrayList<(UiState) -> Unit>()
@@ -55,8 +58,10 @@ object TelegramController {
         runCatching { Client.execute(TdApi.SetLogVerbosityLevel(0)) }
         client = Client.create(
             { update ->
-                if (update is TdApi.UpdateAuthorizationState) {
-                    handleAuthorizationState(update.authorizationState)
+                when (update) {
+                    is TdApi.UpdateAuthorizationState -> handleAuthorizationState(update.authorizationState)
+                    is TdApi.UpdateNewChat -> upsertChat(update.chat)
+                    is TdApi.UpdateChatTitle -> updateChatTitle(update.chatId, update.title)
                 }
             },
             { error ->
@@ -108,8 +113,10 @@ object TelegramController {
                 publish(UiState("Введите адрес электронной почты", "email"))
             is TdApi.AuthorizationStateWaitEmailCode ->
                 publish(UiState("Введите код из письма", "email_code"))
-            is TdApi.AuthorizationStateReady ->
-                publish(UiState("Telegram подключён", "ready", true))
+            is TdApi.AuthorizationStateReady -> {
+                publish(currentState.copy(status = "Telegram подключён", authorizationStep = "ready", isReady = true, error = null))
+                loadChats()
+            }
             is TdApi.AuthorizationStateLoggingOut ->
                 publish(UiState("Выход из аккаунта…", "logging_out"))
             is TdApi.AuthorizationStateClosing ->
@@ -118,6 +125,24 @@ object TelegramController {
                 publish(UiState("Соединение закрыто", "closed"))
             else -> publish(UiState("Ожидание авторизации Telegram…", "waiting"))
         }
+    }
+
+    private fun loadChats() {
+        client?.send(TdApi.GetChats(TdApi.ChatListMain(), 100)) { result ->
+            if (result is TdApi.Error) publish(currentState.copy(error = result.message))
+        }
+    }
+
+    private fun upsertChat(chat: TdApi.Chat) {
+        val preview = ChatPreview(chat.id, chat.title, chat.unreadCount)
+        val updated = (currentState.chats.filterNot { it.id == chat.id } + preview)
+            .sortedBy { it.title.lowercase(Locale.getDefault()) }
+        publish(currentState.copy(chats = updated))
+    }
+
+    private fun updateChatTitle(chatId: Long, title: String) {
+        val updated = currentState.chats.map { if (it.id == chatId) it.copy(title = title) else it }
+        publish(currentState.copy(chats = updated))
     }
 
     fun submitPhone(phone: String) {
