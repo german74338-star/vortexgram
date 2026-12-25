@@ -53,6 +53,7 @@ jobs:
           cp patches/icon/ic_launcher.xml Vortexgram/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
           path = 'Vortexgram/app/src/main/AndroidManifest.xml'
           tree = ET.parse(path)
           app = tree.getroot().find('application')
