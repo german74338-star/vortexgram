@@ -89,10 +89,13 @@ jobs:
           fi
           mkdir tdlib-unpacked
           unzip -o "$TD_ZIP" -d tdlib-unpacked
-          JAVA_DIR="$(find tdlib-unpacked -type d -path '*/org/drinkless/tdlib' -print -quit)"
-          if [ -z "$JAVA_DIR" ]; then
-            echo "TDLib Java API was not found"
-            find tdlib-unpacked -maxdepth 5 -type f -print
+          # TDLib's archive keeps Java sources under tdlib/java and HTML docs under tdlib/javadoc.
+          # Match the source directory explicitly so javadoc is never selected.
+          JAVA_DIR="$(find tdlib-unpacked -type d -path '*/java/org/drinkless/tdlib' -print -quit)"
+          if [ -z "$JAVA_DIR" ] || [ ! -f "$JAVA_DIR/Client.java" ] || [ ! -f "$JAVA_DIR/TdApi.java" ]; then
+            echo "TDLib Java source files were not found in the archive"
+            find tdlib-unpacked -type f \( -name 'Client.java' -o -name 'TdApi.java' \) -print
+            find tdlib-unpacked -maxdepth 4 -type d -print
             exit 1
           fi
           mkdir -p Vortexgram/app/src/main/java/org/drinkless/tdlib
