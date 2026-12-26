@@ -72,7 +72,9 @@ object TelegramController {
             },
             { error ->
                 publish(currentState.copy(status = "Ошибка TDLib", error = error.message))
-            }
+            },
+            null,
+            { error -> publish(currentState.copy(status = "Ошибка TDLib", error = error.message)) }
         )
     }
 
@@ -176,11 +178,11 @@ object TelegramController {
         val body = text.trim()
         if (body.isEmpty()) return
         val content = TdApi.InputMessageText(
-            TdApi.FormattedText(body, emptyList()),
+            TdApi.FormattedText(body, emptyArray()),
             null,
             true
         )
-        client?.send(TdApi.SendMessage(chatId, 0, null, null, null, content)) { result ->
+        client?.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
             if (result is TdApi.Error) publish(currentState.copy(error = result.message))
         }
     }
