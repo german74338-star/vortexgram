@@ -70,10 +70,7 @@ object TelegramController {
                     is TdApi.UpdateChatLastMessage -> updateLastMessage(update.chatId)
                 }
             },
-            { error ->
-                publish(currentState.copy(status = "Ошибка TDLib", error = error.message))
-            },
-            null,
+            { error -> publish(currentState.copy(status = "Ошибка TDLib", error = error.message)) },
             { error -> publish(currentState.copy(status = "Ошибка TDLib", error = error.message)) }
         )
     }
