@@ -12,54 +12,25 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import android.graphics.BlurMaskFilter
 
 class MainActivity : ComponentActivity() {
@@ -85,6 +56,7 @@ private fun VortexgramApp() {
         else -> lightColorScheme()
     }
     var tab by remember { mutableStateOf(VortexTab.Chats) }
+    var settingsPage by remember { mutableStateOf("main") }
     var telegramState by remember { mutableStateOf(TelegramController.state()) }
     var apiId by remember { mutableStateOf("") }
     var apiHash by remember { mutableStateOf("") }
@@ -94,6 +66,15 @@ private fun VortexgramApp() {
     var lastName by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
 
+    var ghostMode by remember { mutableStateOf(false) }
+    var deletedJournal by remember { mutableStateOf(false) }
+    var compactChats by remember { mutableStateOf(false) }
+    var motionBlur by remember { mutableStateOf(true) }
+    var showStories by remember { mutableStateOf(true) }
+    var saveMediaToGallery by remember { mutableStateOf(false) }
+    var inAppSounds by remember { mutableStateOf(true) }
+    var messagePreview by remember { mutableStateOf(true) }
+
     DisposableEffect(Unit) {
         val subscription = TelegramController.observe { telegramState = it }
         onDispose { subscription.close() }
@@ -102,22 +83,45 @@ private fun VortexgramApp() {
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             topBar = {
-                CenterAlignedTopAppBar(
+                TopAppBar(
                     title = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("vortexgram", fontWeight = FontWeight.SemiBold)
-                            Text("ТВОЁ ОБЩЕНИЕ · ТВОЙ СТИЛЬ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column {
+                            Text(
+                                when {
+                                    tab == VortexTab.Settings && settingsPage == "vortex" -> "Vortexgram"
+                                    tab == VortexTab.Settings -> "Настройки"
+                                    tab == VortexTab.Music -> "Музыка"
+                                    telegramState.selectedChatId != null -> telegramState.selectedChatTitle
+                                    else -> "Чаты"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (tab == VortexTab.Settings && settingsPage == "vortex") {
+                                Text("Дополнительные возможности", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                    navigationIcon = {
+                        if (tab == VortexTab.Settings && settingsPage == "vortex") {
+                            TextButton(onClick = { settingsPage = "main" }) { Text("‹") }
+                        } else if (telegramState.selectedChatId != null) {
+                            TextButton(onClick = { TelegramController.closeChat() }) { Text("‹") }
+                        }
+                    },
+                    actions = {
+                        if (tab == VortexTab.Chats && telegramState.selectedChatId == null) {
+                            TextButton(onClick = { }) { Text("⌕") }
+                            TextButton(onClick = { }) { Text("⋮") }
+                        }
+                    }
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                NavigationBar {
                     VortexTab.entries.forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
-                            onClick = { tab = item },
+                            onClick = { tab = item; if (item == VortexTab.Settings) settingsPage = "main" },
                             icon = { Text(item.symbol, style = MaterialTheme.typography.titleLarge) },
                             label = { Text(item.title) }
                         )
@@ -125,210 +129,336 @@ private fun VortexgramApp() {
                 }
             }
         ) { padding ->
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                MotionBlurStrip(Modifier.fillMaxWidth().height(18.dp))
-                when (tab) {
-                    VortexTab.Chats -> {
-                        if (telegramState.selectedChatId != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                FilledTonalButton(onClick = { TelegramController.closeChat() }) { Text("← Назад") }
-                                Text(telegramState.selectedChatTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                            }
-                            if (telegramState.messages.isEmpty()) {
-                                Text("Сообщений пока нет или они загружаются.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                telegramState.messages.forEach { message ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
-                                        Surface(
-                                            color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            shape = MaterialTheme.shapes.large
-                                        ) {
-                                            Text(message.text, modifier = Modifier.padding(12.dp), color = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-                                        }
-                                    }
-                                }
-                            }
-                            OutlinedTextField(
-                                value = messageDraft,
-                                onValueChange = { messageDraft = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Сообщение") }
-                            )
-                            Button(
-                                onClick = {
-                                    TelegramController.sendMessage(messageDraft)
-                                    messageDraft = ""
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Отправить") }
-                        } else {
-                        Text("Привет!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Всё важное — в одном месте.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ElevatedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                        ) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("ТВОЙ TELEGRAM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(telegramState.status, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(
-                                    if (telegramState.isReady) "Соединение установлено." else "Подключи аккаунт, чтобы начать работу с чатами.",
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                FilledTonalButton(onClick = { tab = VortexTab.Settings }) { Text(if (telegramState.isReady) "Открыть настройки" else "Настроить подключение") }
-                            }
-                        }
-                        Text("Недавние чаты", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        if (telegramState.chats.isEmpty()) {
-                            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(48.dp)) {
-                                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("V", color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                    Column {
-                                        Text("Здесь появятся твои чаты", fontWeight = FontWeight.SemiBold)
-                                        Text("Список загрузится после подключения Telegram", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
-                        } else {
-                            telegramState.chats.forEach { chat ->
-                                ElevatedCard(modifier = Modifier.fillMaxWidth().clickable { TelegramController.openChat(chat.id) }) {
-                                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.size(44.dp)) {
-                                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(chat.title.take(1).uppercase(), color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                        Column(Modifier.weight(1f)) {
-                                            Text(chat.title, fontWeight = FontWeight.SemiBold)
-                                            Text("Telegram · чат", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        if (chat.unreadCount > 0) {
-                                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                                                Text(chat.unreadCount.toString(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        }
-                    }
-                    VortexTab.Music -> {
-                        Text("Музыка", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("ТВОЙ ПЛЕЕР", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                Text("Музыка будет здесь", style = MaterialTheme.typography.titleLarge)
-                                Text("Экран плеера подготовлен. Воспроизведение и плейлисты ещё предстоит подключить.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                AssistChip(onClick = {}, label = { Text("Скоро") })
-                            }
-                        }
-                    }
-                    VortexTab.Settings -> {
-                        Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Подключение аккаунта", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(telegramState.status, style = MaterialTheme.typography.titleMedium)
-                                telegramState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                                localError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                                when (telegramState.authorizationStep) {
-                                    "credentials", "initializing", "closed" -> {
-                                        OutlinedTextField(
-                                            value = apiId,
-                                            onValueChange = { apiId = it.filter(Char::isDigit); localError = null },
-                                            label = { Text("Telegram API ID") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                                        )
-                                        OutlinedTextField(
-                                            value = apiHash,
-                                            onValueChange = { apiHash = it; localError = null },
-                                            label = { Text("Telegram API Hash") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            singleLine = true,
-                                            visualTransformation = PasswordVisualTransformation()
-                                        )
-                                        Button(
-                                            onClick = {
-                                                try {
-                                                    TelegramController.start(context, apiId.toIntOrNull() ?: 0, apiHash)
-                                                    localError = null
-                                                } catch (error: Exception) {
-                                                    localError = error.message ?: "Проверьте API ID и API Hash"
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Подключить Telegram") }
-                                    }
-                                    "phone" -> {
-                                        OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text("Номер телефона") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-                                        Button(onClick = { TelegramController.submitPhone(input); input = "" }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить") }
-                                    }
-                                    "email" -> {
-                                        OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text("Электронная почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                                        Button(onClick = { TelegramController.submitEmailAddress(input); input = "" }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить") }
-                                    }
-                                    "code", "email_code" -> {
-                                        OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text(if (telegramState.authorizationStep == "code") "Код из Telegram" else "Код из письма") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                                        Button(onClick = {
-                                            if (telegramState.authorizationStep == "code") TelegramController.submitCode(input) else TelegramController.submitEmailCode(input)
-                                            input = ""
-                                        }, modifier = Modifier.fillMaxWidth()) { Text("Подтвердить") }
-                                    }
-                                    "registration" -> {
-                                        OutlinedTextField(value = firstName, onValueChange = { firstName = it }, label = { Text("Имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                        OutlinedTextField(value = lastName, onValueChange = { lastName = it }, label = { Text("Фамилия (необязательно)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                        Button(onClick = { TelegramController.register(firstName, lastName) }, modifier = Modifier.fillMaxWidth()) { Text("Завершить регистрацию") }
-                                    }
-                                    "password" -> {
-                                        OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text("Пароль двухэтапной проверки") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation())
-                                        Button(onClick = { TelegramController.submitPassword(input); input = "" }, modifier = Modifier.fillMaxWidth()) { Text("Подтвердить") }
-                                    }
-                                    "ready" -> {
-                                        Text("Аккаунт авторизован.")
-                                        FilledTonalButton(onClick = { TelegramController.close() }, modifier = Modifier.fillMaxWidth()) { Text("Отключиться") }
-                                    }
-                                    else -> Text("Следуйте подсказкам для завершения авторизации.")
-                                }
-                            }
-                        }
-                        Text("Оформление", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("Цвета Material You автоматически подстраиваются под палитру Android 12+ и системную светлую или тёмную тему.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Безопасность", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("API Hash скрыт при вводе. Не публикуй его и не отправляй коды входа другим людям.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            when (tab) {
+                VortexTab.Chats -> {
+                    if (telegramState.selectedChatId != null) {
+                        ConversationScreen(
+                            state = telegramState,
+                            draft = messageDraft,
+                            onDraftChange = { messageDraft = it },
+                            onSend = { TelegramController.sendMessage(messageDraft); messageDraft = "" },
+                            modifier = Modifier.fillMaxSize().padding(padding)
+                        )
+                    } else {
+                        ChatListScreen(
+                            state = telegramState,
+                            showStories = showStories,
+                            compact = compactChats,
+                            onOpenChat = { TelegramController.openChat(it) },
+                            modifier = Modifier.fillMaxSize().padding(padding)
+                        )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                VortexTab.Music -> MusicScreen(Modifier.fillMaxSize().padding(padding))
+                VortexTab.Settings -> {
+                    if (settingsPage == "vortex") {
+                        VortexSettingsScreen(
+                            ghostMode = ghostMode, onGhostMode = { ghostMode = it },
+                            deletedJournal = deletedJournal, onDeletedJournal = { deletedJournal = it },
+                            compactChats = compactChats, onCompactChats = { compactChats = it },
+                            motionBlur = motionBlur, onMotionBlur = { motionBlur = it },
+                            showStories = showStories, onShowStories = { showStories = it },
+                            modifier = Modifier.fillMaxSize().padding(padding)
+                        )
+                    } else {
+                        MainSettingsScreen(
+                            state = telegramState,
+                            apiId = apiId, onApiId = { apiId = it.filter(Char::isDigit); localError = null },
+                            apiHash = apiHash, onApiHash = { apiHash = it; localError = null },
+                            input = input, onInput = { input = it },
+                            firstName = firstName, onFirstName = { firstName = it },
+                            lastName = lastName, onLastName = { lastName = it },
+                            localError = localError,
+                            onConnect = {
+                                try {
+                                    TelegramController.start(context, apiId.toIntOrNull() ?: 0, apiHash)
+                                    localError = null
+                                } catch (e: Exception) { localError = e.message ?: "Проверьте API ID и API Hash" }
+                            },
+                            onSubmitPhone = { TelegramController.submitPhone(input); input = "" },
+                            onSubmitEmail = { TelegramController.submitEmailAddress(input); input = "" },
+                            onSubmitCode = {
+                                if (telegramState.authorizationStep == "code") TelegramController.submitCode(input)
+                                else TelegramController.submitEmailCode(input)
+                                input = ""
+                            },
+                            onRegister = { TelegramController.register(firstName, lastName) },
+                            onPassword = { TelegramController.submitPassword(input); input = "" },
+                            onDisconnect = { TelegramController.close() },
+                            onOpenVortex = { settingsPage = "vortex" },
+                            inAppSounds = inAppSounds, onInAppSounds = { inAppSounds = it },
+                            messagePreview = messagePreview, onMessagePreview = { messagePreview = it },
+                            saveMedia = saveMediaToGallery, onSaveMedia = { saveMediaToGallery = it },
+                            modifier = Modifier.fillMaxSize().padding(padding)
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+@Composable
+private fun ChatListScreen(
+    state: TelegramController.UiState,
+    showStories: Boolean,
+    compact: Boolean,
+    onOpenChat: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(modifier = modifier, contentPadding = PaddingValues(bottom = 14.dp)) {
+        if (showStories) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp, horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    listOf("Моя история", "Контакты", "Обновления", "Каналы", "Друзья").forEachIndexed { index, name ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
+                            Surface(
+                                modifier = Modifier.size(62.dp),
+                                shape = CircleShape,
+                                color = if (index == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                border = androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = .7f))
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(if (index == 0) "+" else name.take(1), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Text(name, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            ListItem(
+                headlineContent = { Text("Архив", fontWeight = FontWeight.SemiBold) },
+                leadingContent = { Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(46.dp)) { Box(contentAlignment = Alignment.Center) { Text("▣") } } },
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+            HorizontalDivider()
+        }
+        if (!state.isReady) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Подключи Telegram", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("После входа здесь появятся все твои чаты и сообщения.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else if (state.chats.isEmpty()) {
+            item { Text("Загружаем чаты…", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else {
+            items(state.chats, key = { it.id }) { chat ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenChat(chat.id) }.padding(horizontal = 14.dp, vertical = if (compact) 5.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.size(if (compact) 46.dp else 54.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(chat.title.take(1).uppercase(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        }
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(chat.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("Telegram · чат", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(" ", style = MaterialTheme.typography.labelSmall)
+                        if (chat.unreadCount > 0) {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                                Text(chat.unreadCount.toString(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(start = 80.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationScreen(
+    state: TelegramController.UiState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.messages.isEmpty()) item { Text("Сообщения загружаются…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(state.messages, key = { it.id }) { message ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
+                    Surface(
+                        color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = MaterialTheme.shapes.large
+                    ) { Text(message.text, Modifier.padding(12.dp)) }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = draft, onValueChange = onDraftChange, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, maxLines = 4)
+            FilledIconButton(onClick = onSend, enabled = draft.isNotBlank()) { Text("➤") }
+        }
+    }
+}
+
+@Composable
+private fun MainSettingsScreen(
+    state: TelegramController.UiState,
+    apiId: String, onApiId: (String) -> Unit,
+    apiHash: String, onApiHash: (String) -> Unit,
+    input: String, onInput: (String) -> Unit,
+    firstName: String, onFirstName: (String) -> Unit,
+    lastName: String, onLastName: (String) -> Unit,
+    localError: String?,
+    onConnect: () -> Unit, onSubmitPhone: () -> Unit, onSubmitEmail: () -> Unit,
+    onSubmitCode: () -> Unit, onRegister: () -> Unit, onPassword: () -> Unit,
+    onDisconnect: () -> Unit, onOpenVortex: () -> Unit,
+    inAppSounds: Boolean, onInAppSounds: (Boolean) -> Unit,
+    messagePreview: Boolean, onMessagePreview: (Boolean) -> Unit,
+    saveMedia: Boolean, onSaveMedia: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            ListItem(
+                headlineContent = { Text(if (state.isReady) "Аккаунт Telegram подключён" else "Мой профиль", fontWeight = FontWeight.Bold) },
+                supportingContent = { Text(if (state.isReady) state.status else "Войди в Telegram, чтобы синхронизировать чаты") },
+                leadingContent = { Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(58.dp)) { Box(contentAlignment = Alignment.Center) { Text("V", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) } } }
+            )
+            HorizontalDivider()
+            SettingsHeader("Аккаунт")
+            SettingsRow("Устройства", "Управление активными сеансами", "›")
+            SettingsRow("Папки с чатами", "Организация списка диалогов", "›")
+            SettingsHeader("Настройки")
+            SettingsRow("Уведомления и звуки", "Звуки, вибрация и уведомления", "›")
+            SettingsRow("Конфиденциальность", "Последняя активность, блокировки", "›")
+            SettingsRow("Данные и память", "Использование сети и хранилища", "›")
+            SettingsRow("Оформление", "Тема и размер текста", "›")
+            SettingsRow("Язык", "Русский", "›")
+            SettingsHeader("Быстрые параметры")
+        }
+        item {
+            SettingSwitch("Звуки в приложении", "Звук отправки и получения сообщений", inAppSounds, onInAppSounds)
+            SettingSwitch("Предпросмотр сообщений", "Показывать текст в уведомлениях", messagePreview, onMessagePreview)
+            SettingSwitch("Сохранять медиа в галерею", "Автоматическое сохранение фото и видео", saveMedia, onSaveMedia)
+            HorizontalDivider()
+            ListItem(
+                headlineContent = { Text("Vortexgram", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                supportingContent = { Text("Призрачный режим, журнал удалённых сообщений и кастомизация") },
+                trailingContent = { Text("›", style = MaterialTheme.typography.headlineSmall) },
+                modifier = Modifier.clickable(onClick = onOpenVortex)
+            )
+            HorizontalDivider()
+            SettingsHeader("Подключение TDLib")
+            Text(state.status, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontWeight = FontWeight.SemiBold)
+            state.error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
+            localError?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
+        }
+        item {
+            when (state.authorizationStep) {
+                "credentials", "initializing", "closed" -> {
+                    OutlinedTextField(apiId, onApiId, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("Telegram API ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(apiHash, onApiHash, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), label = { Text("Telegram API Hash") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                    Button(onClick = onConnect, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("Подключить Telegram") }
+                }
+                "phone" -> AuthInput(input, onInput, "Номер телефона", "Продолжить", onSubmitPhone, KeyboardType.Phone)
+                "email" -> AuthInput(input, onInput, "Электронная почта", "Продолжить", onSubmitEmail, KeyboardType.Email)
+                "code", "email_code" -> AuthInput(input, onInput, if (state.authorizationStep == "code") "Код из Telegram" else "Код из письма", "Подтвердить", onSubmitCode, KeyboardType.Number)
+                "registration" -> {
+                    OutlinedTextField(firstName, onFirstName, Modifier.fillMaxWidth().padding(horizontal = 16.dp), label = { Text("Имя") })
+                    OutlinedTextField(lastName, onLastName, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), label = { Text("Фамилия (необязательно)") })
+                    Button(onClick = onRegister, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("Завершить регистрацию") }
+                }
+                "password" -> AuthInput(input, onInput, "Пароль двухэтапной проверки", "Подтвердить", onPassword, KeyboardType.Password, true)
+                "ready" -> OutlinedButton(onClick = onDisconnect, Modifier.fillMaxWidth().padding(16.dp)) { Text("Отключить аккаунт") }
+                else -> Text("Следуйте подсказкам Telegram для авторизации.", Modifier.padding(16.dp))
+            }
+            Text("Коды входа и пароль не передавай другим людям.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun VortexSettingsScreen(
+    ghostMode: Boolean, onGhostMode: (Boolean) -> Unit,
+    deletedJournal: Boolean, onDeletedJournal: (Boolean) -> Unit,
+    compactChats: Boolean, onCompactChats: (Boolean) -> Unit,
+    motionBlur: Boolean, onMotionBlur: (Boolean) -> Unit,
+    showStories: Boolean, onShowStories: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Text("Дополнительные функции Vortexgram", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            SettingsHeader("Приватность")
+            SettingSwitch("Режим призрака", "Локальные настройки приватности интерфейса. Не гарантирует скрытие статуса или прочтения на стороне Telegram.", ghostMode, onGhostMode)
+            SettingSwitch("Журнал удалённых сообщений", "Сохранять локально только сообщения, которые приложение успело получить до удаления.", deletedJournal, onDeletedJournal)
+            SettingsHeader("Внешний вид")
+            SettingSwitch("Компактный список чатов", "Уменьшить высоту строк, чтобы помещалось больше диалогов.", compactChats, onCompactChats)
+            SettingSwitch("Motion Blur", "Ненавязчивые эффекты движения интерфейса.", motionBlur, onMotionBlur)
+            SettingSwitch("Показывать истории", "Строка историй над списком чатов.", showStories, onShowStories)
+            SettingsHeader("О приложении")
+            SettingsRow("Версия", "Vortexgram · экспериментальная сборка", "0.4")
+            SettingsRow("Важно", "Некоторые функции требуют отдельной реализации в TDLib и Android.", "ⓘ")
+        }
+    }
+}
+
+@Composable
+private fun MusicScreen(modifier: Modifier = Modifier) {
+    Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Музыка", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        ElevatedCard {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ТВОЙ ПЛЕЕР", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("Музыкальный раздел", style = MaterialTheme.typography.titleLarge)
+                Text("Экран плеера подготовлен. Воспроизведение и плейлисты будут подключены отдельно.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsHeader(text: String) {
+    Text(text.uppercase(), Modifier.padding(start = 16.dp, top = 18.dp, bottom = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun SettingsRow(title: String, subtitle: String, trailing: String) {
+    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) }, trailingContent = { Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant) })
+}
+
+@Composable
+private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodySmall) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = onChecked) }
+    )
+}
+
+@Composable
+private fun AuthInput(value: String, onValue: (String) -> Unit, label: String, button: String, action: () -> Unit, keyboard: KeyboardType, password: Boolean = false) {
+    OutlinedTextField(
+        value = value, onValueChange = onValue,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        label = { Text(label) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None
+    )
+    Button(onClick = action, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text(button) }
+}
 
 @Composable
 private fun MotionBlurStrip(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "motion-blur")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "motion-blur-phase"
-    )
-    val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f).toArgb()
-    Canvas(modifier = modifier) {
+    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "motion-blur-phase")
+    val tint = MaterialTheme.colorScheme.primary.copy(alpha = .42f).toArgb()
+    Canvas(modifier) {
         drawIntoCanvas { canvas ->
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = tint
@@ -336,12 +466,12 @@ private fun MotionBlurStrip(modifier: Modifier = Modifier) {
                 style = android.graphics.Paint.Style.STROKE
                 maskFilter = BlurMaskFilter(9f, BlurMaskFilter.Blur.NORMAL)
             }
-            repeat(4) { index ->
-                val y = size.height * (0.18f + index * 0.22f)
-                val width = size.width * (0.12f + (index % 2) * 0.08f)
-                val x = ((phase + index * 0.29f) % 1.35f) * (size.width + width) - width
-                paint.strokeWidth = 2.5f + index * 0.35f
-                paint.alpha = 65 + index * 16
+            repeat(4) { i ->
+                val y = size.height * (.18f + i * .22f)
+                val width = size.width * (.12f + (i % 2) * .08f)
+                val x = ((phase + i * .29f) % 1.35f) * (size.width + width) - width
+                paint.strokeWidth = 2.5f + i * .35f
+                paint.alpha = 65 + i * 16
                 canvas.nativeCanvas.drawLine(x, y, x + width, y, paint)
             }
         }
