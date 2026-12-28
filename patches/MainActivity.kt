@@ -137,6 +137,7 @@ private fun VortexgramApp() {
                             draft = messageDraft,
                             onDraftChange = { messageDraft = it },
                             onSend = { TelegramController.sendMessage(messageDraft); messageDraft = "" },
+                            onLoadOlder = { TelegramController.loadOlderMessages() },
                             modifier = Modifier.fillMaxSize().padding(padding)
                         )
                     } else {
@@ -210,8 +211,8 @@ private fun ChatListScreen(
         if (showStories) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp, horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 14.dp, start = 14.dp, end = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     listOf("Моя история", "Контакты", "Обновления", "Каналы", "Друзья").forEachIndexed { index, name ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
@@ -219,7 +220,7 @@ private fun ChatListScreen(
                                 modifier = Modifier.size(62.dp),
                                 shape = CircleShape,
                                 color = if (index == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                                border = androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = .7f))
+                                border = androidx.compose.foundation.BorderStroke(2.5.dp, if (index == 0) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary.copy(alpha = .82f))
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(if (index == 0) "+" else name.take(1), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -284,17 +285,37 @@ private fun ConversationScreen(
     draft: String,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
+    onLoadOlder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.hasOlderMessages || state.loadingOlderMessages) {
+                item {
+                    OutlinedButton(
+                        onClick = onLoadOlder,
+                        enabled = !state.loadingOlderMessages,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (state.loadingOlderMessages) "Загружаем историю…" else "Показать предыдущие сообщения")
+                    }
+                }
+            }
             if (state.messages.isEmpty()) item { Text("Сообщения загружаются…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(state.messages, key = { it.id }) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
                     Surface(
-                        color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.large
-                    ) { Text(message.text, Modifier.padding(12.dp)) }
+                        color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .72f),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        tonalElevation = 1.dp
+                    ) {
+                        Text(
+                            message.text,
+                            Modifier.widthIn(max = 300.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                            color = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
                 }
             }
         }
