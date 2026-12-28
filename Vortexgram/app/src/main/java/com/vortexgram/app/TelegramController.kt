@@ -16,7 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 object TelegramController {
     data class ChatPreview(val id: Long, val title: String, val unreadCount: Int, val lastMessage: String = "", val lastMessageDate: Int = 0)
-    data class MessagePreview(val id: Long, val text: String, val outgoing: Boolean, val date: Int)
+    data class MessagePreview(val id: Long, val text: String, val outgoing: Boolean, val date: Int, val mediaKind: String? = null, val fileId: Int? = null, val localPath: String? = null, val fileName: String? = null)
 
     data class UiState(
         val status: String = "Не подключено",
@@ -69,6 +69,7 @@ object TelegramController {
                     is TdApi.UpdateNewChat -> upsertChat(update.chat)
                     is TdApi.UpdateChatTitle -> updateChatTitle(update.chatId, update.title)
                     is TdApi.UpdateNewMessage -> upsertMessage(update.message)
+                    is TdApi.UpdateFile -> updateDownloadedFile(update.file)
                     is TdApi.UpdateChatLastMessage -> updateLastMessage(update.chatId)
                 }
             },
@@ -163,6 +164,7 @@ object TelegramController {
                     val loaded = result.messages.mapNotNull { toPreview(it) }.sortedByDescending { it.id }
                     if (currentState.selectedChatId == chatId) {
                         publish(currentState.copy(messages = loaded, hasOlderMessages = result.totalCount > loaded.size, loadingOlderMessages = false))
+                        loaded.mapNotNull { it.fileId }.distinct().forEach { downloadMedia(it) }
                     }
                 }
                 is TdApi.Error -> publish(currentState.copy(error = result.message, loadingOlderMessages = false))
@@ -182,6 +184,7 @@ object TelegramController {
                         val older = result.messages.mapNotNull { toPreview(it) }
                         val merged = (older + currentState.messages).distinctBy { it.id }.sortedByDescending { it.id }
                         publish(currentState.copy(messages = merged, hasOlderMessages = result.totalCount > merged.size, loadingOlderMessages = false))
+                        older.mapNotNull { it.fileId }.distinct().forEach { downloadMedia(it) }
                     }
                 }
                 is TdApi.Error -> publish(currentState.copy(error = result.message, loadingOlderMessages = false))
@@ -191,6 +194,31 @@ object TelegramController {
 
     fun closeChat() {
         publish(currentState.copy(selectedChatId = null, selectedChatTitle = "", messages = emptyList()))
+    }
+
+    fun sendMedia(path: String, kind: String, fileName: String) {
+        val chatId = currentState.selectedChatId ?: return
+        val inputFile = TdApi.InputFileLocal(path)
+        val content: TdApi.InputMessageContent = when (kind) {
+            "photo" -> TdApi.InputMessagePhoto(inputFile, null, intArrayOf(), 0, 0, null, false, null, false)
+            "video" -> TdApi.InputMessageVideo(inputFile, null, intArrayOf(), 0, 0, 0, true, null, false, null, false)
+            else -> TdApi.InputMessageDocument(inputFile, null, false, null)
+        }
+        client?.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
+            if (result is TdApi.Error) publish(currentState.copy(error = result.message))
+        }
+    }
+
+    private fun downloadMedia(fileId: Int) {
+        client?.send(TdApi.DownloadFile(fileId, 16, 0, 0, false)) { }
+    }
+
+    private fun updateDownloadedFile(file: TdApi.File) {
+        if (file.local?.isDownloadingCompleted != true || file.local.path.isBlank()) return
+        val updated = currentState.messages.map { message ->
+            if (message.fileId == file.id) message.copy(localPath = file.local.path) else message
+        }
+        if (updated != currentState.messages) publish(currentState.copy(messages = updated))
     }
 
     fun sendMessage(text: String) {
@@ -208,15 +236,22 @@ object TelegramController {
     }
 
     private fun toPreview(message: TdApi.Message): MessagePreview? {
-        val text = when (val content = message.content) {
+        val content = message.content
+        val media = when (content) {
+            is TdApi.MessagePhoto -> content.photo.sizes.maxByOrNull { it.width.toLong() * it.height }?.photo?.let { Triple("photo", it.id, null as String?) }
+            is TdApi.MessageVideo -> Triple("video", content.video.video.id, content.video.fileName)
+            is TdApi.MessageDocument -> Triple("document", content.document.document.id, content.document.fileName)
+            else -> null
+        }
+        val text = when (content) {
             is TdApi.MessageText -> content.text.text
-            is TdApi.MessagePhoto -> "📷 Фото"
-            is TdApi.MessageVideo -> "Видео"
-            is TdApi.MessageDocument -> "📎 Файл"
+            is TdApi.MessagePhoto -> content.caption.text.ifBlank { "📷 Фото" }
+            is TdApi.MessageVideo -> content.caption.text.ifBlank { "▶ Видео" }
+            is TdApi.MessageDocument -> content.caption.text.ifBlank { "📎 " + content.document.fileName }
             is TdApi.MessageSticker -> "Стикер"
             else -> "Сообщение"
         }
-        return MessagePreview(message.id, text, message.isOutgoing, message.date)
+        return MessagePreview(message.id, text, message.isOutgoing, message.date, media?.first, media?.second, null, media?.third)
     }
 
     private fun upsertMessage(message: TdApi.Message) {
