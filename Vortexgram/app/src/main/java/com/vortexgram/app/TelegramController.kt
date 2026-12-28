@@ -26,7 +26,9 @@ object TelegramController {
         val chats: List<ChatPreview> = emptyList(),
         val selectedChatId: Long? = null,
         val selectedChatTitle: String = "",
-        val messages: List<MessagePreview> = emptyList()
+        val messages: List<MessagePreview> = emptyList(),
+        val hasOlderMessages: Boolean = false,
+        val loadingOlderMessages: Boolean = false
     )
 
     private val listeners = CopyOnWriteArrayList<(UiState) -> Unit>()
@@ -151,17 +153,38 @@ object TelegramController {
             selectedChatId = chatId,
             selectedChatTitle = chat?.title.orEmpty(),
             messages = emptyList(),
+            hasOlderMessages = false,
+            loadingOlderMessages = true,
             error = null
         ))
-        client?.send(TdApi.GetChatHistory(chatId, 0, 0, 50, false)) { result ->
+        client?.send(TdApi.GetChatHistory(chatId, 0, 0, 100, false)) { result ->
             when (result) {
                 is TdApi.Messages -> {
-                    val loaded = result.messages.mapNotNull { toPreview(it) }.reversed()
+                    val loaded = result.messages.mapNotNull { toPreview(it) }.sortedBy { it.date }
                     if (currentState.selectedChatId == chatId) {
-                        publish(currentState.copy(messages = loaded))
+                        publish(currentState.copy(messages = loaded, hasOlderMessages = result.totalCount > loaded.size, loadingOlderMessages = false))
                     }
                 }
-                is TdApi.Error -> publish(currentState.copy(error = result.message))
+                is TdApi.Error -> publish(currentState.copy(error = result.message, loadingOlderMessages = false))
+            }
+        }
+    }
+
+    fun loadOlderMessages() {
+        val chatId = currentState.selectedChatId ?: return
+        if (currentState.loadingOlderMessages || !currentState.hasOlderMessages) return
+        val oldestId = currentState.messages.minOfOrNull { it.id } ?: return
+        publish(currentState.copy(loadingOlderMessages = true, error = null))
+        client?.send(TdApi.GetChatHistory(chatId, oldestId, -1, 100, false)) { result ->
+            when (result) {
+                is TdApi.Messages -> {
+                    if (currentState.selectedChatId == chatId) {
+                        val older = result.messages.mapNotNull { toPreview(it) }
+                        val merged = (older + currentState.messages).distinctBy { it.id }.sortedBy { it.date }
+                        publish(currentState.copy(messages = merged, hasOlderMessages = result.totalCount > merged.size, loadingOlderMessages = false))
+                    }
+                }
+                is TdApi.Error -> publish(currentState.copy(error = result.message, loadingOlderMessages = false))
             }
         }
     }
