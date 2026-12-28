@@ -2,6 +2,20 @@ package com.vortexgram.app
 
 import android.os.Build
 import android.os.Bundle
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.graphics.BitmapFactory
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.LinearEasing
@@ -138,6 +152,7 @@ private fun VortexgramApp() {
                             onDraftChange = { messageDraft = it },
                             onSend = { TelegramController.sendMessage(messageDraft); messageDraft = "" },
                             onLoadOlder = { TelegramController.loadOlderMessages() },
+                            onSendMedia = { path, kind, name -> TelegramController.sendMedia(path, kind, name) },
                             modifier = Modifier.fillMaxSize().padding(padding)
                         )
                     } else {
@@ -290,8 +305,20 @@ private fun ConversationScreen(
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onLoadOlder: () -> Unit,
+    onSendMedia: (String, String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var attachMenu by remember { mutableStateOf(false) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) copyPickedMedia(context, uri, "photo")?.let { onSendMedia(it.first, it.second, it.third) }
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) copyPickedMedia(context, uri, "video")?.let { onSendMedia(it.first, it.second, it.third) }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) copyPickedMedia(context, uri, "document")?.let { onSendMedia(it.first, it.second, it.third) }
+    }
     val historyListState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(historyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index, historyListState.layoutInfo.totalItemsCount, state.hasOlderMessages, state.loadingOlderMessages) {
         val lastVisible = historyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -316,21 +343,77 @@ private fun ConversationScreen(
                         shape = MaterialTheme.shapes.extraLarge,
                         tonalElevation = 1.dp
                     ) {
-                        Text(
-                            message.text,
-                            Modifier.widthIn(max = 300.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-                            color = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
+                        Column(Modifier.widthIn(max = 300.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            when (message.mediaKind) {
+                                "photo" -> {
+                                    val bitmap = remember(message.localPath) { message.localPath?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() } }
+                                    if (bitmap != null) {
+                                        Image(bitmap, contentDescription = "Фото из сообщения", modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp), contentScale = ContentScale.Crop)
+                                    } else {
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(150.dp)) {
+                                            Box(contentAlignment = Alignment.Center) { Text("Загружаем фото…") }
+                                        }
+                                    }
+                                }
+                                "video" -> {
+                                    if (message.localPath != null) {
+                                        AndroidView(
+                                            factory = { viewContext ->
+                                                VideoView(viewContext).apply {
+                                                    setVideoPath(message.localPath)
+                                                    setMediaController(MediaController(viewContext))
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth().height(210.dp)
+                                        )
+                                    } else {
+                                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(120.dp)) {
+                                            Box(contentAlignment = Alignment.Center) { Text("▶ Загружаем видео…") }
+                                        }
+                                    }
+                                }
+                                "document" -> {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("📎", style = MaterialTheme.typography.headlineMedium)
+                                        Text(message.fileName ?: "Файл", style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                    }
+                                }
+                            }
+                            if (message.text.isNotBlank() && message.text !in listOf("📷 Фото", "▶ Видео") && !message.text.startsWith("📎 ")) {
+                                Text(message.text, color = if (message.outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box {
+                IconButton(onClick = { attachMenu = true }) { Icon(Icons.Filled.AttachFile, contentDescription = "Прикрепить файл") }
+                DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
+                    DropdownMenuItem(text = { Text("Фото") }, onClick = { attachMenu = false; photoPicker.launch(arrayOf("image/*")) })
+                    DropdownMenuItem(text = { Text("Видео") }, onClick = { attachMenu = false; videoPicker.launch(arrayOf("video/*")) })
+                    DropdownMenuItem(text = { Text("Файл") }, onClick = { attachMenu = false; filePicker.launch(arrayOf("*/*")) })
+                }
+            }
             OutlinedTextField(value = draft, onValueChange = onDraftChange, modifier = Modifier.weight(1f), placeholder = { Text("Сообщение") }, maxLines = 4)
             FilledIconButton(onClick = onSend, enabled = draft.isNotBlank()) { Text("➤") }
         }
     }
+}
+
+
+private fun copyPickedMedia(context: Context, uri: Uri, kind: String): Triple<String, String, String>? {
+    return runCatching {
+        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: "attachment"
+        val safeName = name.substringAfterLast('/').substringAfterLast('\\\\')
+        val target = java.io.File(context.cacheDir, "vortex_${System.currentTimeMillis()}_${safeName}")
+        context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+            ?: return null
+        Triple(target.absolutePath, kind, safeName)
+    }.getOrNull()
 }
 
 @Composable
