@@ -293,8 +293,10 @@ private fun ConversationScreen(
     modifier: Modifier = Modifier
 ) {
     val historyListState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(historyListState.firstVisibleItemIndex, state.hasOlderMessages, state.loadingOlderMessages) {
-        if (historyListState.firstVisibleItemIndex <= 1 && state.hasOlderMessages && !state.loadingOlderMessages) {
+    LaunchedEffect(historyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index, historyListState.layoutInfo.totalItemsCount, state.hasOlderMessages, state.loadingOlderMessages) {
+        val lastVisible = historyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val total = historyListState.layoutInfo.totalItemsCount
+        if (total > 0 && lastVisible >= total - 3 && state.hasOlderMessages && !state.loadingOlderMessages) {
             onLoadOlder()
         }
     }
@@ -304,7 +306,7 @@ private fun ConversationScreen(
                 Text(error, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
-        LazyColumn(state = historyListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(state = historyListState, reverseLayout = true, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.loadingOlderMessages) item { Text("Загружаем предыдущие сообщения…", Modifier.fillMaxWidth().padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (state.messages.isEmpty()) item { Text("Сообщения загружаются…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(state.messages, key = { it.id }) { message ->
