@@ -14,8 +14,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.LinearEasing
@@ -389,7 +387,7 @@ private fun ConversationScreen(
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box {
-                IconButton(onClick = { attachMenu = true }) { Icon(Icons.Filled.AttachFile, contentDescription = "Прикрепить файл") }
+                IconButton(onClick = { attachMenu = true }) { Text("＋", style = MaterialTheme.typography.headlineSmall) }
                 DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
                     DropdownMenuItem(text = { Text("Фото") }, onClick = { attachMenu = false; photoPicker.launch(arrayOf("image/*")) })
                     DropdownMenuItem(text = { Text("Видео") }, onClick = { attachMenu = false; videoPicker.launch(arrayOf("video/*")) })
