@@ -160,7 +160,7 @@ object TelegramController {
         client?.send(TdApi.GetChatHistory(chatId, 0, 0, 100, false)) { result ->
             when (result) {
                 is TdApi.Messages -> {
-                    val loaded = result.messages.mapNotNull { toPreview(it) }.sortedBy { it.date }
+                    val loaded = result.messages.mapNotNull { toPreview(it) }.sortedByDescending { it.id }
                     if (currentState.selectedChatId == chatId) {
                         publish(currentState.copy(messages = loaded, hasOlderMessages = result.totalCount > loaded.size, loadingOlderMessages = false))
                     }
@@ -180,7 +180,7 @@ object TelegramController {
                 is TdApi.Messages -> {
                     if (currentState.selectedChatId == chatId) {
                         val older = result.messages.mapNotNull { toPreview(it) }
-                        val merged = (older + currentState.messages).distinctBy { it.id }.sortedBy { it.date }
+                        val merged = (older + currentState.messages).distinctBy { it.id }.sortedByDescending { it.id }
                         publish(currentState.copy(messages = merged, hasOlderMessages = result.totalCount > merged.size, loadingOlderMessages = false))
                     }
                 }
