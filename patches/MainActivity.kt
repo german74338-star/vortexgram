@@ -262,10 +262,14 @@ private fun ChatListScreen(
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(chat.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text("Telegram · чат", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text(chat.lastMessage.ifBlank { "Нет сообщений" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(" ", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            if (chat.lastMessageDate > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(chat.lastMessageDate * 1000L)) else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (chat.unreadCount > 0) {
                             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
                                 Text(chat.unreadCount.toString(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
@@ -288,19 +292,20 @@ private fun ConversationScreen(
     onLoadOlder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val historyListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(historyListState.firstVisibleItemIndex, state.hasOlderMessages, state.loadingOlderMessages) {
+        if (historyListState.firstVisibleItemIndex <= 1 && state.hasOlderMessages && !state.loadingOlderMessages) {
+            onLoadOlder()
+        }
+    }
     Column(modifier) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.hasOlderMessages || state.loadingOlderMessages) {
-                item {
-                    OutlinedButton(
-                        onClick = onLoadOlder,
-                        enabled = !state.loadingOlderMessages,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (state.loadingOlderMessages) "Загружаем историю…" else "Показать предыдущие сообщения")
-                    }
-                }
+        state.error?.let { error ->
+            Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                Text(error, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer)
             }
+        }
+        LazyColumn(state = historyListState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.loadingOlderMessages) item { Text("Загружаем предыдущие сообщения…", Modifier.fillMaxWidth().padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (state.messages.isEmpty()) item { Text("Сообщения загружаются…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(state.messages, key = { it.id }) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
