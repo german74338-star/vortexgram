@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * API credentials are supplied locally by the user and are never hard-coded.
  */
 object TelegramController {
-    data class ChatPreview(val id: Long, val title: String, val unreadCount: Int)
+    data class ChatPreview(val id: Long, val title: String, val unreadCount: Int, val lastMessage: String = "", val lastMessageDate: Int = 0)
     data class MessagePreview(val id: Long, val text: String, val outgoing: Boolean, val date: Int)
 
     data class UiState(
@@ -234,9 +234,11 @@ object TelegramController {
     }
 
     private fun upsertChat(chat: TdApi.Chat) {
-        val preview = ChatPreview(chat.id, chat.title, chat.unreadCount)
+        val last = chat.lastMessage
+        val lastText = last?.let { toPreview(it)?.text }.orEmpty()
+        val preview = ChatPreview(chat.id, chat.title, chat.unreadCount, lastText, last?.date ?: 0)
         val updated = (currentState.chats.filterNot { it.id == chat.id } + preview)
-            .sortedBy { it.title.lowercase(Locale.getDefault()) }
+            .sortedWith(compareByDescending<ChatPreview> { it.lastMessageDate }.thenBy { it.title.lowercase(Locale.getDefault()) })
         publish(currentState.copy(chats = updated))
     }
 
