@@ -77,6 +77,9 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/tdlib/td.git tdlib-source
           cd tdlib-source/example/android
+          # Upstream Dockerfile fetches GitHub API metadata with ADD; unauthenticated runners may receive HTTP 403.
+          # The repository was already cloned at the desired current revision, so remove that metadata-only request.
+          sed -i '/^ADD "https:\/\/api.github.com\/repos\/tdlib\/td\/git\/refs\/heads\/master" version.json$/d' Dockerfile
           DOCKER_BUILDKIT=1 docker build --output "$GITHUB_WORKSPACE/tdlib-output" .
           cd "$GITHUB_WORKSPACE"
           TD_ZIP="$(find tdlib-output -type f -name 'tdlib.zip' -print -quit)"
