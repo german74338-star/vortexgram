@@ -402,11 +402,11 @@ private fun ConversationScreen(
 
 
 private fun copyPickedMedia(context: Context, uri: Uri, kind: String): Triple<String, String, String>? {
-    return runCatching {
-        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+    return runCatching<Triple<String, String, String>?> {
+        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor: android.database.Cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: "attachment"
-        val safeName = name.substringAfterLast('/').substringAfterLast('\\\\')
+        val safeName = name.substringAfterLast('/').substringAfterLast('\\')
         val target = java.io.File(context.cacheDir, "vortex_${System.currentTimeMillis()}_${safeName}")
         context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
             ?: return null
