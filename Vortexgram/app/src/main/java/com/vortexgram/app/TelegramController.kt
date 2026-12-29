@@ -199,10 +199,20 @@ object TelegramController {
     fun sendMedia(path: String, kind: String, fileName: String) {
         val chatId = currentState.selectedChatId ?: return
         val inputFile = TdApi.InputFileLocal(path)
+        val emptyCaption = TdApi.FormattedText("", emptyArray())
         val content: TdApi.InputMessageContent = when (kind) {
-            "photo" -> TdApi.InputMessagePhoto(inputFile, null, intArrayOf(), 0, 0, null, false, null, false)
-            "video" -> TdApi.InputMessageVideo(inputFile, null, intArrayOf(), 0, 0, 0, true, null, false, null, false)
-            else -> TdApi.InputMessageDocument(inputFile, null, false, null)
+            "photo" -> TdApi.InputMessagePhoto(
+                TdApi.InputPhoto(inputFile, null, null, intArrayOf(), 0, 0),
+                emptyCaption, false, null, false
+            )
+            "video" -> TdApi.InputMessageVideo(
+                TdApi.InputVideo(inputFile, null, null, 0, intArrayOf(), 0, 0, 0, true),
+                emptyCaption, false, null, false
+            )
+            else -> TdApi.InputMessageDocument(
+                TdApi.InputDocument(inputFile, null, false),
+                emptyCaption
+            )
         }
         client?.send(TdApi.SendMessage(chatId, null, null, null, null, content)) { result ->
             if (result is TdApi.Error) publish(currentState.copy(error = result.message))
