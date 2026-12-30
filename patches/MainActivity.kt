@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class VortexTab(val title: String, val symbol: String) {
-    Chats("Чаты", "▤"), Music("Музыка", "♫"), Settings("Настройки", "⚙")
+    Chats("Чаты", "▤"), Contacts("Контакты", "◉"), Settings("Настройки", "⚙"), Calls("Звонки", "☎"), Profile("Профиль", "●"), Music("Музыка", "♫")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +68,7 @@ private fun VortexgramApp() {
         else -> lightColorScheme()
     }
     var tab by remember { mutableStateOf(VortexTab.Chats) }
+    var chatSearch by remember { mutableStateOf("") }
     var settingsPage by remember { mutableStateOf("main") }
     var telegramState by remember { mutableStateOf(TelegramController.state()) }
     var apiId by remember { mutableStateOf("") }
@@ -95,48 +96,57 @@ private fun VortexgramApp() {
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                when {
-                                    tab == VortexTab.Settings && settingsPage == "vortex" -> "Vortexgram"
-                                    tab == VortexTab.Settings -> "Настройки"
-                                    tab == VortexTab.Music -> "Музыка"
-                                    telegramState.selectedChatId != null -> telegramState.selectedChatTitle
-                                    else -> "Чаты"
-                                },
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (tab == VortexTab.Settings && settingsPage == "vortex") {
-                                Text("Дополнительные возможности", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (telegramState.selectedChatId != null || tab == VortexTab.Settings || tab == VortexTab.Music) {
+                    TopAppBar(
+                        title = { Text(if (telegramState.selectedChatId != null) telegramState.selectedChatTitle else if (tab == VortexTab.Music) "Музыка" else "Настройки", fontWeight = FontWeight.Bold) },
+                        navigationIcon = {
+                            if (telegramState.selectedChatId != null) TextButton(onClick = { TelegramController.closeChat() }) { Text("‹") }
+                            else if (tab == VortexTab.Settings && settingsPage == "vortex") TextButton(onClick = { settingsPage = "main" }) { Text("‹") }
+                        }
+                    )
+                } else {
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 18.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Text("V", fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                             }
+                            Text("Vortexgram", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            IconButton(onClick = { chatSearch = "" }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
                         }
-                    },
-                    navigationIcon = {
-                        if (tab == VortexTab.Settings && settingsPage == "vortex") {
-                            TextButton(onClick = { settingsPage = "main" }) { Text("‹") }
-                        } else if (telegramState.selectedChatId != null) {
-                            TextButton(onClick = { TelegramController.closeChat() }) { Text("‹") }
-                        }
-                    },
-                    actions = {
-                        if (tab == VortexTab.Chats && telegramState.selectedChatId == null) {
-                            TextButton(onClick = { }) { Text("⌕") }
-                            TextButton(onClick = { }) { Text("⋮") }
-                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = chatSearch, onValueChange = { chatSearch = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Поиск чатов и сообщений") },
+                            leadingIcon = { Text("⌕", style = MaterialTheme.typography.headlineSmall) },
+                            singleLine = true,
+                            shape = CircleShape
+                        )
                     }
-                )
+                }
             },
             bottomBar = {
-                NavigationBar {
-                    VortexTab.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = tab == item,
-                            onClick = { tab = item; if (item == VortexTab.Settings) settingsPage = "main" },
-                            icon = { Text(item.symbol, style = MaterialTheme.typography.titleLarge) },
-                            label = { Text(item.title) }
-                        )
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 5.dp,
+                    shadowElevation = 8.dp
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        listOf(VortexTab.Chats, VortexTab.Contacts, VortexTab.Settings, VortexTab.Calls, VortexTab.Profile).forEach { item ->
+                            val selected = tab == item
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.weight(1f).padding(horizontal = 2.dp).clickable { tab = item; if (item == VortexTab.Settings) settingsPage = "main"; if (item == VortexTab.Chats) TelegramController.closeChat() }
+                            ) {
+                                Column(Modifier.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(item.symbol, style = MaterialTheme.typography.titleLarge, color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(item.title, style = MaterialTheme.typography.labelSmall, maxLines = 1, color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -158,12 +168,17 @@ private fun VortexgramApp() {
                             state = telegramState,
                             showStories = showStories,
                             compact = compactChats,
+                            searchQuery = chatSearch,
+                            onSearchChange = { chatSearch = it },
                             onOpenChat = { TelegramController.openChat(it) },
                             modifier = Modifier.fillMaxSize().padding(padding)
                         )
                     }
                 }
                 VortexTab.Music -> MusicScreen(Modifier.fillMaxSize().padding(padding))
+                VortexTab.Contacts -> SimpleInfoScreen("Контакты", "Список контактов подключим через TDLib.")
+                VortexTab.Calls -> SimpleInfoScreen("Звонки", "История и аудиозвонки требуют подключения вызовов TDLib и проверки на устройстве.")
+                VortexTab.Profile -> MainSettingsScreen(state = telegramState, apiId = apiId, onApiId = { apiId = it }, apiHash = apiHash, onApiHash = { apiHash = it }, input = input, onInput = { input = it }, firstName = firstName, onFirstName = { firstName = it }, lastName = lastName, onLastName = { lastName = it }, localError = localError, onConnect = { runCatching { TelegramController.start(context, apiId.toIntOrNull() ?: 0, apiHash) }.onFailure { localError = it.message } }, onSubmitPhone = { TelegramController.submitPhone(input); input = "" }, onSubmitEmail = { TelegramController.submitEmailAddress(input); input = "" }, onSubmitCode = { if (telegramState.authorizationStep == "code") TelegramController.submitCode(input) else TelegramController.submitEmailCode(input); input = "" }, onRegister = { TelegramController.register(firstName, lastName) }, onPassword = { TelegramController.submitPassword(input); input = "" }, onDisconnect = { TelegramController.close() }, onOpenVortex = { settingsPage = "vortex" }, inAppSounds = inAppSounds, onInAppSounds = { inAppSounds = it }, messagePreview = messagePreview, onMessagePreview = { messagePreview = it }, saveMedia = saveMediaToGallery, onSaveMedia = { saveMediaToGallery = it }, modifier = Modifier.fillMaxSize().padding(padding))
                 VortexTab.Settings -> {
                     if (settingsPage == "vortex") {
                         VortexSettingsScreen(
@@ -217,9 +232,12 @@ private fun ChatListScreen(
     state: TelegramController.UiState,
     showStories: Boolean,
     compact: Boolean,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
     onOpenChat: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val visibleChats = state.chats.filter { it.title.contains(searchQuery, true) || it.lastMessage.contains(searchQuery, true) }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(bottom = 14.dp)) {
         if (showStories) {
             item {
@@ -260,10 +278,10 @@ private fun ChatListScreen(
                     Text("После входа здесь появятся все твои чаты и сообщения.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        } else if (state.chats.isEmpty()) {
-            item { Text("Загружаем чаты…", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else if (visibleChats.isEmpty()) {
+            item { Text(if (searchQuery.isNotBlank()) "Ничего не найдено" else "Загружаем чаты…", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
-            items(state.chats, key = { it.id }) { chat ->
+            items(visibleChats, key = { it.id }) { chat ->
                 Row(
                     Modifier.fillMaxWidth().clickable { onOpenChat(chat.id) }.padding(horizontal = 14.dp, vertical = if (compact) 5.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -584,5 +602,14 @@ private fun MotionBlurStrip(modifier: Modifier = Modifier) {
                 canvas.nativeCanvas.drawLine(x, y, x + width, y, paint)
             }
         }
+    }
+}
+
+
+@Composable
+private fun SimpleInfoScreen(title: String, message: String) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
