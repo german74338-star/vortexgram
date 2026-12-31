@@ -16,7 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 object TelegramController {
     data class ChatPreview(val id: Long, val title: String, val unreadCount: Int, val lastMessage: String = "", val lastMessageDate: Int = 0)
-    data class MessagePreview(val id: Long, val text: String, val outgoing: Boolean, val date: Int, val mediaKind: String? = null, val fileId: Int? = null, val localPath: String? = null, val fileName: String? = null)
+    data class MessagePreview(val id: Long, val text: String, val outgoing: Boolean, val date: Int, val mediaKind: String? = null, val fileId: Int? = null, val localPath: String? = null, val fileName: String? = null, val senderName: String = "")
 
     data class UiState(
         val status: String = "Не подключено",
@@ -264,7 +264,29 @@ object TelegramController {
             is TdApi.MessageSticker -> "Стикер"
             else -> "Сообщение"
         }
-        return MessagePreview(message.id, text, message.isOutgoing, message.date, media?.first, media?.second, null, media?.third)
+        val preview = MessagePreview(message.id, text, message.isOutgoing, message.date, media?.first, media?.second, null, media?.third)
+        if (!message.isOutgoing) resolveSenderName(message)
+        return preview
+    }
+
+    private fun resolveSenderName(message: TdApi.Message) {
+        when (val sender = message.senderId) {
+            is TdApi.MessageSenderUser -> client?.send(TdApi.GetUser(sender.userId)) { result ->
+                if (result is TdApi.User && currentState.selectedChatId == message.chatId) {
+                    val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { result.username }
+                    if (name.isNotBlank()) {
+                        val updated = currentState.messages.map { if (it.id == message.id) it.copy(senderName = name) else it }
+                        if (updated != currentState.messages) publish(currentState.copy(messages = updated))
+                    }
+                }
+            }
+            is TdApi.MessageSenderChat -> client?.send(TdApi.GetChat(sender.chatId)) { result ->
+                if (result is TdApi.Chat && currentState.selectedChatId == message.chatId) {
+                    val updated = currentState.messages.map { if (it.id == message.id) it.copy(senderName = result.title) else it }
+                    if (updated != currentState.messages) publish(currentState.copy(messages = updated))
+                }
+            }
+        }
     }
 
     private fun upsertMessage(message: TdApi.Message) {
