@@ -407,6 +407,7 @@ private fun ConversationScreen(
                         }
                     }
                 }
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
