@@ -273,7 +273,7 @@ object TelegramController {
         when (val sender = message.senderId) {
             is TdApi.MessageSenderUser -> client?.send(TdApi.GetUser(sender.userId)) { result ->
                 if (result is TdApi.User && currentState.selectedChatId == message.chatId) {
-                    val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { result.username }
+                    val name = listOf(result.firstName, result.lastName).filter { it.isNotBlank() }.joinToString(" ")
                     if (name.isNotBlank()) {
                         val updated = currentState.messages.map { if (it.id == message.id) it.copy(senderName = name) else it }
                         if (updated != currentState.messages) publish(currentState.copy(messages = updated))
