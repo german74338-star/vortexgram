@@ -158,12 +158,15 @@ object TelegramController {
             loadingOlderMessages = true,
             error = null
         ))
+        client?.send(TdApi.OpenChat(chatId)) { openResult ->
+            if (openResult is TdApi.Error) publish(currentState.copy(error = openResult.message, loadingOlderMessages = false))
+        }
         client?.send(TdApi.GetChatHistory(chatId, 0, 0, 100, false)) { result ->
             when (result) {
                 is TdApi.Messages -> {
                     val loaded = result.messages.mapNotNull { toPreview(it) }.sortedByDescending { it.id }
                     if (currentState.selectedChatId == chatId) {
-                        publish(currentState.copy(messages = loaded, hasOlderMessages = result.totalCount > loaded.size, loadingOlderMessages = false))
+                        publish(currentState.copy(messages = loaded, hasOlderMessages = result.totalCount > loaded.size || result.messages.size >= 100, loadingOlderMessages = false))
                         loaded.mapNotNull { it.fileId }.distinct().forEach { downloadMedia(it) }
                     }
                 }
@@ -183,7 +186,7 @@ object TelegramController {
                     if (currentState.selectedChatId == chatId) {
                         val older = result.messages.mapNotNull { toPreview(it) }
                         val merged = (older + currentState.messages).distinctBy { it.id }.sortedByDescending { it.id }
-                        publish(currentState.copy(messages = merged, hasOlderMessages = result.totalCount > merged.size, loadingOlderMessages = false))
+                        publish(currentState.copy(messages = merged, hasOlderMessages = result.totalCount > merged.size || result.messages.size >= 100, loadingOlderMessages = false))
                         older.mapNotNull { it.fileId }.distinct().forEach { downloadMedia(it) }
                     }
                 }
@@ -268,7 +271,7 @@ object TelegramController {
         if (currentState.selectedChatId != message.chatId) return
         val preview = toPreview(message) ?: return
         val updated = (currentState.messages.filterNot { it.id == preview.id } + preview)
-            .sortedBy { it.date }
+            .sortedByDescending { it.date }
         publish(currentState.copy(messages = updated))
     }
 
