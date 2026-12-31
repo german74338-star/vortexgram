@@ -563,7 +563,9 @@ private fun SettingsHeader(text: String) {
 
 @Composable
 private fun SettingsRow(title: String, subtitle: String, trailing: String, onClick: () -> Unit = {}) {
-    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) }, trailingContent = { Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant) }, modifier = Modifier.clickable(onClick = onClick))
+    var showInfo by remember { mutableStateOf(false) }
+    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) }, trailingContent = { Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant) }, modifier = Modifier.clickable { onClick(); showInfo = true })
+    if (showInfo) AlertDialog(onDismissRequest = { showInfo = false }, title = { Text(title) }, text = { Text(subtitle) }, confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Понятно") } })
 }
 
 @Composable
