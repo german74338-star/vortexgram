@@ -18,6 +18,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -288,7 +290,7 @@ private fun ChatListScreen(
         } else {
             items(visibleChats, key = { it.id }) { chat ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { onOpenChat(chat.id) }.padding(horizontal = 14.dp, vertical = if (compact) 5.dp else 8.dp),
+                    Modifier.fillMaxWidth().animateContentSize().clickable { onOpenChat(chat.id) }.padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.size(if (compact) 46.dp else 54.dp)) {
@@ -315,6 +317,18 @@ private fun ChatListScreen(
                 }
                 HorizontalDivider(Modifier.padding(start = 80.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
             }
+        }
+    }
+}
+
+@Composable
+private fun SenderAvatar(name: String, modifier: Modifier = Modifier) {
+    val initials = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("").ifBlank { "?" }
+    val palette = listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.tertiaryContainer)
+    val color = palette[name.hashCode().ushr(1) % palette.size]
+    Surface(modifier.size(34.dp), shape = CircleShape, color = color) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(initials, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -358,14 +372,17 @@ private fun ConversationScreen(
             if (state.loadingOlderMessages) item { Text("Загружаем предыдущие сообщения…", Modifier.fillMaxWidth().padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (state.messages.isEmpty()) item { Text("Сообщения загружаются…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(state.messages, key = { it.id }) { message ->
-                AnimatedVisibility(visible = true, enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { it / 8 }, animationSpec = tween(220))) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
+                AnimatedVisibility(visible = true, enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { it / 10 }, animationSpec = tween(260)) + scaleIn(initialScale = .97f, animationSpec = tween(220)) + expandVertically(animationSpec = tween(220))) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
+                    if (!message.outgoing) SenderAvatar(message.senderName.ifBlank { state.selectedChatTitle }, Modifier.padding(end = 7.dp, bottom = 2.dp))
                     Surface(
-                        color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .72f),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        tonalElevation = 1.dp
+                        color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = if (message.outgoing) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
+                        tonalElevation = 2.dp,
+                        shadowElevation = 1.dp
                     ) {
-                        Column(Modifier.widthIn(max = 300.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.widthIn(max = 300.dp).padding(horizontal = 11.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (!message.outgoing && message.senderName.isNotBlank()) Text(message.senderName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             when (message.mediaKind) {
                                 "photo" -> {
                                     val bitmap = remember(message.localPath) { message.localPath?.let { BitmapFactory.decodeFile(it)?.asImageBitmap() } }
