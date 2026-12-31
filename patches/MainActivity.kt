@@ -16,6 +16,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -80,14 +83,15 @@ private fun VortexgramApp() {
     var lastName by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
 
-    var ghostMode by remember { mutableStateOf(false) }
-    var deletedJournal by remember { mutableStateOf(false) }
-    var compactChats by remember { mutableStateOf(false) }
-    var motionBlur by remember { mutableStateOf(true) }
-    var showStories by remember { mutableStateOf(true) }
-    var saveMediaToGallery by remember { mutableStateOf(false) }
-    var inAppSounds by remember { mutableStateOf(true) }
-    var messagePreview by remember { mutableStateOf(true) }
+    val preferences = remember { context.getSharedPreferences("vortexgram_settings", Context.MODE_PRIVATE) }
+    var ghostMode by remember { mutableStateOf(preferences.getBoolean("ghost_mode", false)) }
+    var deletedJournal by remember { mutableStateOf(preferences.getBoolean("deleted_journal", false)) }
+    var compactChats by remember { mutableStateOf(preferences.getBoolean("compact_chats", false)) }
+    var motionBlur by remember { mutableStateOf(preferences.getBoolean("motion_blur", true)) }
+    var showStories by remember { mutableStateOf(preferences.getBoolean("show_stories", true)) }
+    var saveMediaToGallery by remember { mutableStateOf(preferences.getBoolean("save_media", false)) }
+    var inAppSounds by remember { mutableStateOf(preferences.getBoolean("in_app_sounds", true)) }
+    var messagePreview by remember { mutableStateOf(preferences.getBoolean("message_preview", true)) }
 
     DisposableEffect(Unit) {
         val subscription = TelegramController.observe { telegramState = it }
@@ -179,15 +183,15 @@ private fun VortexgramApp() {
                 VortexTab.Music -> MusicScreen(Modifier.fillMaxSize().padding(padding))
                 VortexTab.Contacts -> SimpleInfoScreen("Контакты", "Список контактов подключим через TDLib.")
                 VortexTab.Calls -> SimpleInfoScreen("Звонки", "История и аудиозвонки требуют подключения вызовов TDLib и проверки на устройстве.")
-                VortexTab.Profile -> MainSettingsScreen(state = telegramState, apiId = apiId, onApiId = { apiId = it }, apiHash = apiHash, onApiHash = { apiHash = it }, input = input, onInput = { input = it }, firstName = firstName, onFirstName = { firstName = it }, lastName = lastName, onLastName = { lastName = it }, localError = localError, onConnect = { runCatching { TelegramController.start(context, apiId.toIntOrNull() ?: 0, apiHash) }.onFailure { localError = it.message } }, onSubmitPhone = { TelegramController.submitPhone(input); input = "" }, onSubmitEmail = { TelegramController.submitEmailAddress(input); input = "" }, onSubmitCode = { if (telegramState.authorizationStep == "code") TelegramController.submitCode(input) else TelegramController.submitEmailCode(input); input = "" }, onRegister = { TelegramController.register(firstName, lastName) }, onPassword = { TelegramController.submitPassword(input); input = "" }, onDisconnect = { TelegramController.close() }, onOpenVortex = { settingsPage = "vortex" }, inAppSounds = inAppSounds, onInAppSounds = { inAppSounds = it }, messagePreview = messagePreview, onMessagePreview = { messagePreview = it }, saveMedia = saveMediaToGallery, onSaveMedia = { saveMediaToGallery = it }, modifier = Modifier.fillMaxSize().padding(padding))
+                VortexTab.Profile -> MainSettingsScreen(state = telegramState, apiId = apiId, onApiId = { apiId = it }, apiHash = apiHash, onApiHash = { apiHash = it }, input = input, onInput = { input = it }, firstName = firstName, onFirstName = { firstName = it }, lastName = lastName, onLastName = { lastName = it }, localError = localError, onConnect = { runCatching { TelegramController.start(context, apiId.toIntOrNull() ?: 0, apiHash) }.onFailure { localError = it.message } }, onSubmitPhone = { TelegramController.submitPhone(input); input = "" }, onSubmitEmail = { TelegramController.submitEmailAddress(input); input = "" }, onSubmitCode = { if (telegramState.authorizationStep == "code") TelegramController.submitCode(input) else TelegramController.submitEmailCode(input); input = "" }, onRegister = { TelegramController.register(firstName, lastName) }, onPassword = { TelegramController.submitPassword(input); input = "" }, onDisconnect = { TelegramController.close() }, onOpenVortex = { settingsPage = "vortex" }, inAppSounds = inAppSounds, onInAppSounds = { inAppSounds = it; preferences.edit().putBoolean("in_app_sounds", it).apply() }, messagePreview = messagePreview, onMessagePreview = { messagePreview = it; preferences.edit().putBoolean("message_preview", it).apply() }, saveMedia = saveMediaToGallery, onSaveMedia = { saveMediaToGallery = it }, modifier = Modifier.fillMaxSize().padding(padding))
                 VortexTab.Settings -> {
                     if (settingsPage == "vortex") {
                         VortexSettingsScreen(
-                            ghostMode = ghostMode, onGhostMode = { ghostMode = it },
-                            deletedJournal = deletedJournal, onDeletedJournal = { deletedJournal = it },
-                            compactChats = compactChats, onCompactChats = { compactChats = it },
-                            motionBlur = motionBlur, onMotionBlur = { motionBlur = it },
-                            showStories = showStories, onShowStories = { showStories = it },
+                            ghostMode = ghostMode, onGhostMode = { ghostMode = it; preferences.edit().putBoolean("ghost_mode", it).apply() },
+                            deletedJournal = deletedJournal, onDeletedJournal = { deletedJournal = it; preferences.edit().putBoolean("deleted_journal", it).apply() },
+                            compactChats = compactChats, onCompactChats = { compactChats = it; preferences.edit().putBoolean("compact_chats", it).apply() },
+                            motionBlur = motionBlur, onMotionBlur = { motionBlur = it; preferences.edit().putBoolean("motion_blur", it).apply() },
+                            showStories = showStories, onShowStories = { showStories = it; preferences.edit().putBoolean("show_stories", it).apply() },
                             modifier = Modifier.fillMaxSize().padding(padding)
                         )
                     } else {
@@ -354,6 +358,7 @@ private fun ConversationScreen(
             if (state.loadingOlderMessages) item { Text("Загружаем предыдущие сообщения…", Modifier.fillMaxWidth().padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (state.messages.isEmpty()) item { Text("Сообщения загружаются…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(state.messages, key = { it.id }) { message ->
+                AnimatedVisibility(visible = true, enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { it / 8 }, animationSpec = tween(220))) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.outgoing) Arrangement.End else Arrangement.Start) {
                     Surface(
                         color = if (message.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .72f),
@@ -556,8 +561,8 @@ private fun SettingsHeader(text: String) {
 }
 
 @Composable
-private fun SettingsRow(title: String, subtitle: String, trailing: String) {
-    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) }, trailingContent = { Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant) })
+private fun SettingsRow(title: String, subtitle: String, trailing: String, onClick: () -> Unit = {}) {
+    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) }, trailingContent = { Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant) }, modifier = Modifier.clickable(onClick = onClick))
 }
 
 @Composable
